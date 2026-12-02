@@ -60,7 +60,7 @@ export const useTypingEngine = ({targetText,language,strictMode,sessionId,onComp
         audioFeedback.playError();
         const index=Math.min(next.length-1,targetGraphemes.length-1);const expected=targetGraphemes[index];
         if(expected){const latency=prev.lastKeypressTime?now-prev.lastKeypressTime:0;void saveKeystroke({sessionId,expectedChar:expected,typedChar:next[index]||'',latencyMs:latency,isError:true,timestamp:now}).catch(()=>undefined);void updateCharacterStats(expected,language,latency,false).catch(()=>undefined);}
-        return prev;
+        return {...prev,totalKeystrokes:prev.totalKeystrokes+1,lastKeypressTime:now};
       }
       const added=Math.max(0,next.length-prev.typedGraphemes.length);
       const total=prev.totalKeystrokes+added;
