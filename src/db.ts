@@ -132,17 +132,16 @@ export const exportData = async () => {
   };
 };
 
-export const importData = async (data: any) => {
+export const importData = async (data: unknown) => {
+  if (!data || typeof data !== 'object') throw new Error('Invalid backup format');
+  const backup = data as { version?: unknown; sessions?: unknown; keystrokes?: unknown; characterStats?: unknown };
+  if (backup.version !== 1 || !Array.isArray(backup.sessions) || !Array.isArray(backup.keystrokes) || !Array.isArray(backup.characterStats)) {
+    throw new Error('Unsupported or incomplete backup file');
+  }
   await db.transaction('rw', db.sessions, db.keystrokes, db.characterStats, async () => {
-    if (data.sessions) {
-      await db.sessions.bulkAdd(data.sessions);
-    }
-    if (data.keystrokes) {
-      await db.keystrokes.bulkAdd(data.keystrokes);
-    }
-    if (data.characterStats) {
-      await db.characterStats.bulkAdd(data.characterStats);
-    }
+    await db.sessions.bulkPut(backup.sessions as Session[]);
+    await db.keystrokes.bulkPut(backup.keystrokes as Keystroke[]);
+    await db.characterStats.bulkPut(backup.characterStats as CharacterStats[]);
   });
 };
 
