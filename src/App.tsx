@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Keyboard, Trophy, Activity, Target, Settings, Download, Upload, Volume2, VolumeX, BookOpen, Timer, FileText, HelpCircle, RotateCcw } from 'lucide-react';
+import { Keyboard, Trophy, Activity, Target, Settings, Download, Upload, Volume2, VolumeX, Timer, FileText, HelpCircle, RotateCcw } from 'lucide-react';
 import { db, saveSession, unlockCharacter, exportData, importData, clearAllData } from './db';
 import { useTypingEngine } from './hooks/useTypingEngine';
 import { TypingCanvas } from './components/TypingCanvas';
@@ -47,7 +47,6 @@ export default function App() {
   const [audioEnabled, setAudioEnabled] = useState(true);
   const [soundMode, setSoundMode] = useState<'mechanical'|'funny'>('mechanical');
   const [unlockSpeed, setUnlockSpeed] = useState<UnlockSpeed>('normal');
-  const [countdown, setCountdown] = useState(0);
   const [timerChoice, setTimerChoice] = useState(0);
   const [punctuation, setPunctuation] = useState(true);
   const [numbers, setNumbers] = useState(false);
@@ -64,6 +63,7 @@ export default function App() {
   const characterStats = useLiveQuery(() => db.characterStats.where('language').equals(language).toArray(), [language]);
   const recentSessions = useLiveQuery(() => db.sessions.where('language').equals(language).reverse().limit(6).toArray(), [language]);
   useEffect(() => { audioFeedback.initialize().catch(() => undefined); }, []);
+  useEffect(() => { audioFeedback.setMode(soundMode); }, [soundMode]);
 
   const startText = useCallback(async (selectedMode: PracticeMode = mode) => {
     setShowComplete(false);
@@ -80,7 +80,6 @@ export default function App() {
       const sentence = pool[Math.floor(Math.random() * pool.length)];
       setTargetText(applyOptions(sentence, {punctuation,numbers,capitals,wordLimit}));
     }
-    setCountdown(0);
   }, [mode, customText, language, punctuation, numbers, capitals, wordLimit]);
 
   useEffect(() => {
@@ -114,6 +113,7 @@ export default function App() {
 
   const handleComplete = useCallback(async (finalStats: {wpm:number;accuracy:number;elapsedTime:number;totalKeystrokes:number}) => {
     setShowComplete(true);
+    audioFeedback.playComplete();
     await saveSession({date:Date.now(),wpm:finalStats.wpm,accuracy:finalStats.accuracy,language,duration:finalStats.elapsedTime,totalKeystrokes:finalStats.totalKeystrokes});
   }, [language]);
 
@@ -226,7 +226,7 @@ export default function App() {
         {showComplete&&<div className="absolute inset-0 bg-white/95 rounded-xl flex items-center justify-center"><div className="text-center p-8"><Trophy className="w-12 h-12 mx-auto mb-3 text-blue-600"/><h2 className="text-2xl font-bold mb-5">Practice complete</h2><div className="flex justify-center gap-8 mb-6"><div><div className="text-4xl font-semibold">{typingEngine.stats.wpm}</div><div className="text-sm text-slate-500">WPM</div></div><div><div className="text-4xl font-semibold">{typingEngine.stats.accuracy}%</div><div className="text-sm text-slate-500">Accuracy</div></div></div><button onClick={()=>{typingEngine.reset();void startText(mode);}} className="px-6 py-3 bg-blue-600 text-white rounded-lg">Next practice</button></div></div>}
       </div>
 
-      <VirtualKeyboard language={language} expectedChar={typingEngine.targetGraphemes[typingEngine.cursorIndex]||''} activeKeys={activeKeys} unlockedChars={mode==='progressive'?(characterStats||[]).filter(s=>s.isUnlocked).map(s=>s.character):[]}/>
+      <VirtualKeyboard language={language} expectedChar={typingEngine.targetGraphemes[typingEngine.cursorIndex]||''} activeKeys={activeKeys} unlockedChars={mode==='progressive'?(characterStats||[]).filter(s=>s.isUnlocked).map(s=>s.character):[]} wrongChar={lastError}/>
       {lastError&&<p className="text-sm text-red-600 text-center mt-3">Last incorrect input: {lastError}</p>}
 
       <section className="grid md:grid-cols-2 gap-4 mt-8">
