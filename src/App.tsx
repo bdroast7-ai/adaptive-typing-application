@@ -74,7 +74,7 @@ export default function App() {
       const stats = await db.characterStats.where('language').equals(language).toArray();
       const initialized = stats.length ? stats : await Promise.all(INITIAL_UNLOCKED_CHARS[language].map(char => unlockCharacter(char, language))).then(() => db.characterStats.where('language').equals(language).toArray());
       const generated = generateAdaptiveText(initialized, language, Math.min(wordLimit, 40));
-      setTargetText(generated || STORIES[language][0]);
+      setTargetText(applyOptions(generated || STORIES[language][0], {punctuation,numbers,capitals,wordLimit}));
     } else {
       const pool = selectedMode === 'fun' ? FUN[language] : STORIES[language];
       const sentence = pool[Math.floor(Math.random() * pool.length)];
