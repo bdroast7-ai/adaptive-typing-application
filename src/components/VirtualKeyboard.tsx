@@ -2,7 +2,7 @@ import { ENGLISH_KEYBOARD_LAYOUT, BANGLA_KEYBOARD_LAYOUT, BIJOY_TO_KEY } from '.
 interface VirtualKeyboardProps {language:'english'|'bangla';expectedChar:string;activeKeys:Set<string>;unlockedChars?:string[];wrongChar?:string;}
 export default function VirtualKeyboard({language,expectedChar,activeKeys,unlockedChars=[],wrongChar=''}:VirtualKeyboardProps){
  const layout=language==='english'?ENGLISH_KEYBOARD_LAYOUT:BANGLA_KEYBOARD_LAYOUT;
- const physical=(char:string)=>language==='bangla'?(BIJOY_TO_KEY[char]||char.toLowerCase()):char.toLowerCase();
+ const physical=(char:string)=>language==='bangla'?(Array.from(char).map(part=>BIJOY_TO_KEY[part]).find(Boolean)||char.toLowerCase()):char.toLowerCase();
  const expectedKey=physical(expectedChar);const wrongKey=physical(wrongChar);
  return <div className="w-full max-w-5xl mx-auto mt-7 select-none">
   <div className="flex items-center justify-between mb-3 px-2"><span className="text-sm font-medium">{language==='english'?'QWERTY layout':'Bijoy-style visual layout'}</span><span className="text-xs text-slate-500">Red = incorrect · Blue = next key</span></div>

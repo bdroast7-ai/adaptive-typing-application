@@ -38,6 +38,14 @@ function applyOptions(text: string, language: Language, opts: {punctuation:boole
   return result.trim().split(/\s+/).slice(0, opts.wordLimit).join(' ');
 }
 
+function applyCustomOptions(text: string, opts: {punctuation:boolean; numbers:boolean; capitals:boolean; wordLimit:number}) {
+  let result = text;
+  if (!opts.punctuation) result = result.replace(/[.,!?;:'"()—–-।]/g, '');
+  if (!opts.numbers) result = result.replace(/[0-9০-৯]/g, '');
+  if (!opts.capitals) result = result.toLocaleLowerCase();
+  return result.trim().split(/\s+/).slice(0, opts.wordLimit).join(' ');
+}
+
 export default function App() {
   const [language, setLanguage] = useState<Language>('english');
   const [mode, setMode] = useState<PracticeMode>('free');
@@ -68,8 +76,13 @@ export default function App() {
   const startText = useCallback(async (selectedMode: PracticeMode = mode) => {
     setShowComplete(false);
     setFileMessage('');
-    if (selectedMode === 'custom' && customText.trim()) {
-      setTargetText(customText.trim());
+    if (selectedMode === 'custom') {
+      if (!customText.trim()) {
+        setTargetText('');
+        setFileMessage('Paste text or upload a TXT/PDF file to begin custom practice.');
+        return;
+      }
+      setTargetText(applyCustomOptions(customText.trim(), {punctuation,numbers,capitals,wordLimit}));
     } else if (selectedMode === 'progressive') {
       const stats = await db.characterStats.where('language').equals(language).toArray();
       const initialized = stats.length ? stats : await Promise.all(INITIAL_UNLOCKED_CHARS[language].map(char => unlockCharacter(char, language))).then(() => db.characterStats.where('language').equals(language).toArray());
@@ -147,7 +160,7 @@ export default function App() {
       if (!text.trim()) throw new Error('No selectable text was found. Scanned/image-only PDFs need OCR first.');
       setCustomText(text.trim());
       setMode('custom');
-      setTargetText(text.trim());
+      setTargetText(applyCustomOptions(text.trim(), {punctuation,numbers,capitals,wordLimit}));
       setShowComplete(false);
       setFileMessage('File loaded. Start typing when ready.');
     } catch (error) {
@@ -186,13 +199,13 @@ export default function App() {
       <section className="bg-white border rounded-xl p-4 md:p-5 mb-5">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-3"><h2 className="font-semibold">Choose your practice</h2><span className="text-xs text-slate-500">No mode is locked behind another</span></div>
         <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
-          {([{id:'progressive',label:'Progressive'},{id:'free',label:'Free practice'},{id:'story',label:'Book / Story'},{id:'fun',label:'Fun mode'},{id:'custom',label:'My text / PDF'}] as {id:PracticeMode;label:string}[]).map(item=><button key={item.id} onClick={()=>{setMode(item.id);void startText(item.id);}} className={`px-3 py-3 rounded-lg border text-sm font-medium ${mode===item.id?'bg-slate-900 text-white border-slate-900':'bg-white hover:bg-slate-50'}`}>{item.label}</button>)}
+          {([{id:'progressive',label:'Progressive'},{id:'free',label:'Free practice'},{id:'story',label:'Book / Story'},{id:'fun',label:'Fun mode'},{id:'custom',label:'My text / PDF'}] as {id:PracticeMode;label:string}[]).map(item=><button key={item.id} onClick={()=>{typingEngine.reset();setMode(item.id);void startText(item.id);}} className={`px-3 py-3 rounded-lg border text-sm font-medium ${mode===item.id?'bg-slate-900 text-white border-slate-900':'bg-white hover:bg-slate-50'}`}>{item.label}</button>)}
         </div>
         <div className="flex flex-wrap items-center gap-3 mt-4">
           <label className="text-sm text-slate-600 flex items-center gap-2"><Timer size={16}/> Countdown</label>
-          <select value={timerChoice} onChange={e=>setTimerChoice(Number(e.target.value))} className="border rounded-lg px-3 py-2 text-sm"><option value={0}>No limit</option>{DURATIONS.map(d=><option key={d.seconds} value={d.seconds}>{d.label}</option>)}</select>
+          <select value={timerChoice} onChange={e=>{typingEngine.reset();setTimerChoice(Number(e.target.value));}} className="border rounded-lg px-3 py-2 text-sm"><option value={0}>No limit</option>{DURATIONS.map(d=><option key={d.seconds} value={d.seconds}>{d.label}</option>)}</select>
           <button onClick={()=>{typingEngine.reset();void startText(mode);}} className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm">New text</button>
-          <button onClick={()=>{typingEngine.reset();setTargetText(customText.trim()||targetText);setShowComplete(false);}} className="px-3 py-2 rounded-lg border text-sm"><RotateCcw size={15} className="inline mr-1"/>Restart</button>
+          <button onClick={()=>{typingEngine.reset();setTargetText(mode==='custom'&&customText.trim()?applyCustomOptions(customText.trim(),{punctuation,numbers,capitals,wordLimit}):targetText);setShowComplete(false);}} className="px-3 py-2 rounded-lg border text-sm"><RotateCcw size={15} className="inline mr-1"/>Restart</button>
         </div>
       </section>
 
@@ -211,7 +224,7 @@ export default function App() {
         <div className="flex flex-wrap gap-2 mt-5 pt-4 border-t"><button onClick={()=>void handleExport()} className="px-3 py-2 border rounded-lg text-sm"><Download size={15} className="inline mr-1"/>Export data</button><button onClick={handleImport} className="px-3 py-2 border rounded-lg text-sm"><Upload size={15} className="inline mr-1"/>Import backup</button><button onClick={()=>{if(confirm('Clear all local typing history?'))void clearAllData().then(()=>window.location.reload());}} className="px-3 py-2 border border-red-200 text-red-600 rounded-lg text-sm">Clear data</button></div>
       </section>}
 
-      {mode==='custom'&&<section className="bg-white border rounded-xl p-4 mb-5"><div className="flex flex-wrap items-center justify-between gap-3 mb-3"><h2 className="font-semibold flex items-center gap-2"><FileText size={18}/> Custom text</h2><label className="px-3 py-2 bg-slate-900 text-white rounded-lg text-sm cursor-pointer">{isReadingFile?'Reading…':'Upload TXT / PDF'}<input type="file" accept=".txt,.pdf,text/plain,application/pdf" className="hidden" disabled={isReadingFile} onChange={e=>void handleFile(e.target.files?.[0])}/></label></div><textarea value={customText} onChange={e=>setCustomText(e.target.value)} rows={4} placeholder="Paste your notes or story here…" className="w-full border rounded-lg p-3 text-sm"/><div className="flex items-center justify-between mt-2"><span className="text-xs text-slate-500">{fileMessage||'Text-based PDFs supported; scanned PDFs need OCR.'}</span><button onClick={()=>{setTargetText(customText.trim());setShowComplete(false);}} disabled={!customText.trim()} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm disabled:opacity-40">Use this text</button></div></section>}
+      {mode==='custom'&&<section className="bg-white border rounded-xl p-4 mb-5"><div className="flex flex-wrap items-center justify-between gap-3 mb-3"><h2 className="font-semibold flex items-center gap-2"><FileText size={18}/> Custom text</h2><label className="px-3 py-2 bg-slate-900 text-white rounded-lg text-sm cursor-pointer">{isReadingFile?'Reading…':'Upload TXT / PDF'}<input type="file" accept=".txt,.pdf,text/plain,application/pdf" className="hidden" disabled={isReadingFile} onChange={e=>void handleFile(e.target.files?.[0])}/></label></div><textarea value={customText} onChange={e=>setCustomText(e.target.value)} rows={4} placeholder="Paste your notes or story here…" className="w-full border rounded-lg p-3 text-sm"/><div className="flex items-center justify-between mt-2"><span className="text-xs text-slate-500">{fileMessage||'Text-based PDFs supported; scanned PDFs need OCR.'}</span><button onClick={()=>{setTargetText(applyCustomOptions(customText.trim(),{punctuation,numbers,capitals,wordLimit}));setShowComplete(false);}} disabled={!customText.trim()} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm disabled:opacity-40">Use this text</button></div></section>}
 
       {showGuide&&<section className="bg-white border rounded-xl p-5 mb-5"><h2 className="font-semibold mb-3">বাংলা টাইপিং গাইড</h2><p className="text-sm text-slate-700 mb-2">এই অ্যাপের ভিজ্যুয়াল কীবোর্ডটি Bijoy-ধাঁচের ম্যাপ দেখায়। আপনার কম্পিউটারে যে Bijoy/Unicode ইনপুট পদ্ধতি চালু আছে, তার ম্যাপের সঙ্গে মিলিয়ে নিন—লেআউট ভেদে key sequence বদলাতে পারে।</p><ul className="list-disc pl-5 text-sm space-y-2"><li>Shift চেপে key-এর উপরের/shift অক্ষর লিখুন (যেমন এই চার্টে K → থ)।</li><li>যুক্তাক্ষর গঠনে ব্যঞ্জনবর্ণের মাঝে হসন্ত (্) ব্যবহার হয়; চার্টে G-তে হসন্ত দেখানো হয়েছে।</li><li>কার-চিহ্ন সাধারণত ব্যঞ্জনের পরে বসে; আলাদা হসন্ত যোগ করবেন না।</li><li>স্বরবর্ণের কিছু ইনপুট পদ্ধতিতে হসন্ত/কারের সমন্বয় লাগে; নিজের layout guide অনুসরণ করুন।</li></ul><div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-2 text-sm">{(language==='bangla'?BANGLA_KEYBOARD_LAYOUT:ENGLISH_KEYBOARD_LAYOUT).flat().slice(0,16).map(k=><div key={k.physicalKey} className="border rounded p-2"><b>{k.physicalKey.toUpperCase()}</b><span className="mx-2 text-slate-400">/</span>{k.normal} · {k.shift}</div>)}</div></section>}
 

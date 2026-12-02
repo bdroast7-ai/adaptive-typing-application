@@ -58,21 +58,32 @@ export const useTypingEngine = ({targetText,language,strictMode,sessionId,onComp
       }
       if(strictMode&&hasError&&!isBackspace&&!isComposing){
         audioFeedback.playError();
-        const index=Math.min(next.length-1,targetGraphemes.length-1);const expected=targetGraphemes[index];
-        if(expected){const latency=prev.lastKeypressTime?now-prev.lastKeypressTime:0;void saveKeystroke({sessionId,expectedChar:expected,typedChar:next[index]||'',latencyMs:latency,isError:true,timestamp:now}).catch(()=>undefined);void updateCharacterStats(expected,language,latency,false).catch(()=>undefined);}
-        return {...prev,lastErrorChar:next[index]||'',totalKeystrokes:prev.totalKeystrokes+1,lastKeypressTime:now};
+        const index=Math.max(0,Array.from(errors.keys())[0]??Math.min(next.length-1,targetGraphemes.length-1));
+        const expected=targetGraphemes[index];
+        const wrong=next[index]||'';
+        const visibleErrors=new Map<number,string>([[index,wrong]]);
+        if(expected){
+          const latency=prev.lastKeypressTime?now-prev.lastKeypressTime:0;
+          void saveKeystroke({sessionId,expectedChar:expected,typedChar:wrong,latencyMs:latency,isError:true,timestamp:now}).catch(()=>undefined);
+          const units=language==='bangla'?Array.from(expected):[expected];
+          for(const unit of units)void updateCharacterStats(unit,language,latency,false).catch(()=>undefined);
+        }
+        return {...prev,errors:visibleErrors,lastErrorChar:wrong,totalKeystrokes:prev.totalKeystrokes+1,lastKeypressTime:now};
       }
       const added=Math.max(0,next.length-prev.typedGraphemes.length);
       const total=prev.totalKeystrokes+added;
       if(added>0&&!isComposing){
-        const index=Math.min(next.length-1,targetGraphemes.length-1);
-        const wrong=errors.has(index);
-        (wrong?audioFeedback.playError():audioFeedback.playClick());
-        const expected=targetGraphemes[index];
-        if(expected){
+        audioFeedback.playClick();
+        for(let index=prev.typedGraphemes.length;index<next.length;index++){
+          const expected=targetGraphemes[index];
+          if(!expected)continue;
+          const wrong=errors.has(index);
+          const typed=next[index]||'';
           const latency=prev.lastKeypressTime?now-prev.lastKeypressTime:0;
-          void saveKeystroke({sessionId,expectedChar:expected,typedChar:next[index]||'',latencyMs:latency,isError:wrong,timestamp:now}).catch(()=>undefined);
-          void updateCharacterStats(expected,language,latency,!wrong).catch(()=>undefined);
+          if(wrong)audioFeedback.playError();
+          void saveKeystroke({sessionId,expectedChar:expected,typedChar:typed,latencyMs:latency,isError:wrong,timestamp:now}).catch(()=>undefined);
+          const units=language==='bangla'?Array.from(expected):[expected];
+          for(const unit of units)void updateCharacterStats(unit,language,latency,!wrong).catch(()=>undefined);
         }
       }
       const startTime=prev.startTime||now;
