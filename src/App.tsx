@@ -32,7 +32,7 @@ const FUN = {
 
 function applyOptions(text: string, language: Language, opts: {punctuation:boolean; numbers:boolean; capitals:boolean; wordLimit:number}) {
   let result = text;
-  if (!opts.punctuation) result = result.replace(/[.,!?;:'"()—–-।]/g, '');
+  if (!opts.punctuation) result = result.replace(/[.,!?;:'"()—–\-।]/g, '');
   if (!opts.capitals) result = result.toLocaleLowerCase();
   if (opts.numbers) result += language === 'bangla' ? ' ২০২৬ ১২৩ ৪৫' : ' 2026 123 45';
   return result.trim().split(/\s+/).slice(0, opts.wordLimit).join(' ');
@@ -40,7 +40,7 @@ function applyOptions(text: string, language: Language, opts: {punctuation:boole
 
 function applyCustomOptions(text: string, opts: {punctuation:boolean; numbers:boolean; capitals:boolean; wordLimit:number}) {
   let result = text;
-  if (!opts.punctuation) result = result.replace(/[.,!?;:'"()—–-।]/g, '');
+  if (!opts.punctuation) result = result.replace(/[.,!?;:'"()—–\-।]/g, '');
   if (!opts.numbers) result = result.replace(/[0-9০-৯]/g, '');
   if (!opts.capitals) result = result.toLocaleLowerCase();
   return result.trim().split(/\s+/).slice(0, opts.wordLimit).join(' ');
