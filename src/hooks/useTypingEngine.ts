@@ -10,7 +10,7 @@ interface UseTypingEngineProps {
 }
 export const useTypingEngine = ({targetText,language,strictMode,sessionId,onComplete,timeLimitSeconds}:UseTypingEngineProps) => {
   const targetGraphemes=useMemo(()=>splitGraphemes(targetText),[targetText]);
-  const [state,setState]=useState({status:'idle' as 'idle'|'typing'|'finished',typedValue:'',typedGraphemes:[] as string[],cursorIndex:0,errors:new Map<number,string>(),startTime:null as number|null,endTime:null as number|null,elapsedTime:0,lastKeypressTime:0,totalKeystrokes:0});
+  const [state,setState]=useState({status:'idle' as 'idle'|'typing'|'finished',typedValue:'',typedGraphemes:[] as string[],cursorIndex:0,errors:new Map<number,string>(),lastErrorChar:'',startTime:null as number|null,endTime:null as number|null,elapsedTime:0,lastKeypressTime:0,totalKeystrokes:0});
   const timerRef=useRef<ReturnType<typeof setInterval>|null>(null);
   const onCompleteRef=useRef(onComplete);
   const completionSent=useRef(false);
@@ -60,7 +60,7 @@ export const useTypingEngine = ({targetText,language,strictMode,sessionId,onComp
         audioFeedback.playError();
         const index=Math.min(next.length-1,targetGraphemes.length-1);const expected=targetGraphemes[index];
         if(expected){const latency=prev.lastKeypressTime?now-prev.lastKeypressTime:0;void saveKeystroke({sessionId,expectedChar:expected,typedChar:next[index]||'',latencyMs:latency,isError:true,timestamp:now}).catch(()=>undefined);void updateCharacterStats(expected,language,latency,false).catch(()=>undefined);}
-        return {...prev,totalKeystrokes:prev.totalKeystrokes+1,lastKeypressTime:now};
+        return {...prev,lastErrorChar:next[index]||'',totalKeystrokes:prev.totalKeystrokes+1,lastKeypressTime:now};
       }
       const added=Math.max(0,next.length-prev.typedGraphemes.length);
       const total=prev.totalKeystrokes+added;
@@ -77,14 +77,14 @@ export const useTypingEngine = ({targetText,language,strictMode,sessionId,onComp
       }
       const startTime=prev.startTime||now;
       const complete=cursor>=targetGraphemes.length&&targetGraphemes.length>0;
-      return {...prev,status:complete?'finished':(prev.status==='idle'?'typing':prev.status),typedValue:value,typedGraphemes:next,cursorIndex:cursor,errors,startTime,endTime:complete?now:null,elapsedTime:complete?now-startTime:prev.elapsedTime,totalKeystrokes:total,lastKeypressTime:now};
+      return {...prev,status:complete?'finished':(prev.status==='idle'?'typing':prev.status),typedValue:value,typedGraphemes:next,cursorIndex:cursor,errors,lastErrorChar:errors.size?Array.from(errors.values()).slice(-1)[0]:'',startTime,endTime:complete?now:null,elapsedTime:complete?now-startTime:prev.elapsedTime,totalKeystrokes:total,lastKeypressTime:now};
     });
   },[targetGraphemes,strictMode,sessionId,language]);
-  const reset=useCallback(()=>{completionSent.current=false;setState({status:'idle',typedValue:'',typedGraphemes:[],cursorIndex:0,errors:new Map(),startTime:null,endTime:null,elapsedTime:0,lastKeypressTime:0,totalKeystrokes:0});},[]);
+  const reset=useCallback(()=>{completionSent.current=false;setState({status:'idle',typedValue:'',typedGraphemes:[],cursorIndex:0,errors:new Map(),lastErrorChar:'',startTime:null,endTime:null,elapsedTime:0,lastKeypressTime:0,totalKeystrokes:0});},[]);
   useEffect(()=>{reset();},[targetText,reset]);
   const correctChars=state.typedGraphemes.reduce((n,char,i)=>n+(char===targetGraphemes[i]?1:0),0);
   const elapsed=state.status==='finished'&&state.endTime&&state.startTime?state.endTime-state.startTime:state.elapsedTime;
   const wpm=state.startTime?Math.round((correctChars/5)/(Math.max(elapsed,1)/60000)):0;
   const accuracy=state.totalKeystrokes?Math.round(correctChars/state.totalKeystrokes*100):100;
-  return {status:state.status,cursorIndex:state.cursorIndex,errors:state.errors,elapsedTime:elapsed,timeLeft:timeLimitSeconds?Math.max(0,Math.ceil(timeLimitSeconds-elapsed/1000)):0,targetGraphemes,typedValue:state.typedValue,handleInput,reset,stats:{wpm,accuracy:Math.max(0,Math.min(100,accuracy)),correctChars,totalChars:state.totalKeystrokes}};
+  return {status:state.status,cursorIndex:state.cursorIndex,errors:state.errors,lastErrorChar:state.lastErrorChar,elapsedTime:elapsed,timeLeft:timeLimitSeconds?Math.max(0,Math.ceil(timeLimitSeconds-elapsed/1000)):0,targetGraphemes,typedValue:state.typedValue,handleInput,reset,stats:{wpm,accuracy:Math.max(0,Math.min(100,accuracy)),correctChars,totalChars:state.totalKeystrokes}};
 };
