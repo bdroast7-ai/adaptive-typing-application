@@ -56,7 +56,12 @@ export const useTypingEngine = ({targetText,language,strictMode,sessionId,onComp
           errors.set(i,next[i]);hasError=true;
         }
       }
-      if(strictMode&&hasError&&!isBackspace&&!isComposing){audioFeedback.playError();return prev;}
+      if(strictMode&&hasError&&!isBackspace&&!isComposing){
+        audioFeedback.playError();
+        const index=Math.min(next.length-1,targetGraphemes.length-1);const expected=targetGraphemes[index];
+        if(expected){const latency=prev.lastKeypressTime?now-prev.lastKeypressTime:0;void saveKeystroke({sessionId,expectedChar:expected,typedChar:next[index]||'',latencyMs:latency,isError:true,timestamp:now}).catch(()=>undefined);void updateCharacterStats(expected,language,latency,false).catch(()=>undefined);}
+        return prev;
+      }
       const added=Math.max(0,next.length-prev.typedGraphemes.length);
       const total=prev.totalKeystrokes+added;
       if(added>0&&!isComposing){
@@ -66,7 +71,7 @@ export const useTypingEngine = ({targetText,language,strictMode,sessionId,onComp
         const expected=targetGraphemes[index];
         if(expected){
           const latency=prev.lastKeypressTime?now-prev.lastKeypressTime:0;
-          if(sessionId!==undefined)void saveKeystroke({sessionId,expectedChar:expected,typedChar:next[index]||'',latencyMs:latency,isError:wrong,timestamp:now}).catch(()=>undefined);
+          void saveKeystroke({sessionId,expectedChar:expected,typedChar:next[index]||'',latencyMs:latency,isError:wrong,timestamp:now}).catch(()=>undefined);
           void updateCharacterStats(expected,language,latency,!wrong).catch(()=>undefined);
         }
       }
