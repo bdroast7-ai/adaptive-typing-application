@@ -169,7 +169,7 @@ export default function App() {
   const toggleAudio=()=>{ const enabled=!audioEnabled; setAudioEnabled(enabled); audioFeedback.setEnabled(enabled); };
   const errorsByCharacter = useMemo(() => (characterStats||[]).filter(s=>s.totalAttempts>0).map(s=>({...s,errors:s.totalAttempts-s.correctAttempts,rate:(s.totalAttempts-s.correctAttempts)/s.totalAttempts})).sort((a,b)=>b.errors-a.errors).slice(0,5),[characterStats]);
   const unlockedCount = characterStats?.filter(s=>s.isUnlocked).length || 0;
-  const lastError = Array.from(typingEngine.errors.values()).slice(-1)[0] || '';
+  const lastError = typingEngine.lastErrorChar || Array.from(typingEngine.errors.values()).slice(-1)[0] || '';
 
   return <main className="min-h-screen bg-[#f7f8fa] text-slate-900 p-4 md:p-8">
     <div className="max-w-7xl mx-auto">
