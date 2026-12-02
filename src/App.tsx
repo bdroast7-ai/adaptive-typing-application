@@ -30,11 +30,11 @@ const FUN = {
   bangla: ['আম্মু আমি পাস্তা খাবো।','দোস্ত, আজকে কিন্তু তোর খাওয়ানোর কথা ছিল।','আর পাঁচ মিনিট পর ঘুমাবো বলে দুই ঘণ্টা রিলস দেখে ফেললাম।','পরীক্ষার আগের রাতে মনে হয় পুরো বইটাই সিলেবাসের বাইরে।','এক কাপ চা ছাড়া সকালে আমার ব্রেনের কীবোর্ড কাজ করে না।']
 };
 
-function applyOptions(text: string, opts: {punctuation:boolean; numbers:boolean; capitals:boolean; wordLimit:number}) {
+function applyOptions(text: string, language: Language, opts: {punctuation:boolean; numbers:boolean; capitals:boolean; wordLimit:number}) {
   let result = text;
-  if (!opts.punctuation) result = result.replace(/[.,!?;:'"()—–-]/g, '');
+  if (!opts.punctuation) result = result.replace(/[.,!?;:'"()—–-।]/g, '');
   if (!opts.capitals) result = result.toLocaleLowerCase();
-  if (opts.numbers) result += ' 2026 123 45';
+  if (opts.numbers) result += language === 'bangla' ? ' ২০২৬ ১২৩ ৪৫' : ' 2026 123 45';
   return result.trim().split(/\s+/).slice(0, opts.wordLimit).join(' ');
 }
 
@@ -74,11 +74,11 @@ export default function App() {
       const stats = await db.characterStats.where('language').equals(language).toArray();
       const initialized = stats.length ? stats : await Promise.all(INITIAL_UNLOCKED_CHARS[language].map(char => unlockCharacter(char, language))).then(() => db.characterStats.where('language').equals(language).toArray());
       const generated = generateAdaptiveText(initialized, language, Math.min(wordLimit, 40));
-      setTargetText(applyOptions(generated || STORIES[language][0], {punctuation,numbers,capitals,wordLimit}));
+      setTargetText(applyOptions(generated || STORIES[language][0], language, {punctuation,numbers,capitals,wordLimit}));
     } else {
       const pool = selectedMode === 'fun' ? FUN[language] : STORIES[language];
       const sentence = pool[Math.floor(Math.random() * pool.length)];
-      setTargetText(applyOptions(sentence, {punctuation,numbers,capitals,wordLimit}));
+      setTargetText(applyOptions(sentence, language, {punctuation,numbers,capitals,wordLimit}));
     }
   }, [mode, customText, language, punctuation, numbers, capitals, wordLimit]);
 
