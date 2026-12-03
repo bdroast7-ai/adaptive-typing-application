@@ -1,8 +1,18 @@
-// Split text into grapheme clusters (for complex scripts like Bangla)
+// Split text into Unicode grapheme clusters, including Bengali conjuncts and vowel signs.
 export const splitGraphemes = (text: string): string[] => {
-  if (typeof Intl !== 'undefined' && (Intl as any).Segmenter) {
-    const segmenter = new (Intl as any).Segmenter('en', { granularity: 'grapheme' });
-    return Array.from(segmenter.segment(text), (seg: any) => seg.segment);
+  const normalized = text.normalize('NFC');
+  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+    const segmenter = new Intl.Segmenter('bn', { granularity: 'grapheme' });
+    return Array.from(segmenter.segment(normalized), part => part.segment);
   }
-  return text.split('');
+  // Array.from at least preserves Unicode code points on older browsers.
+  return Array.from(normalized);
 };
+
+// IMEs can emit canonically equivalent Bengali sequences, and some insert
+// optional joiners around virama. They should compare as the same typed unit.
+export const normalizeGrapheme = (value: string): string =>
+  value.normalize('NFC').replace(/[\\u200B-\\u200D\\uFEFF]/g, '');
+
+export const graphemesEqual = (actual: string, expected: string): boolean =>
+  normalizeGrapheme(actual) === normalizeGrapheme(expected);
