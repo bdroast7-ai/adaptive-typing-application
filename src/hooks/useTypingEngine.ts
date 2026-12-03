@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { splitGraphemes, graphemesEqual, normalizeGrapheme } from '../utils/graphemes';
+import { splitGraphemes, graphemesEqual } from '../utils/graphemes';
 import { saveKeystroke, updateCharacterStats } from '../db';
 import { audioFeedback } from '../utils/audioFeedback';
 
@@ -42,6 +42,8 @@ export const useTypingEngine = ({targetText,language,strictMode,sessionId,onComp
     const now=Date.now();
     setState(prev=>{
       if(prev.status==='finished')return prev;
+      // Keep IME pre-edit text in the input, but only commit it at compositionend.
+      if(isComposing)return {...prev,typedValue:value};
       const next=splitGraphemes(value);
       const isBackspace=next.length<prev.typedGraphemes.length;
       const errors=new Map<number,string>();
@@ -50,7 +52,7 @@ export const useTypingEngine = ({targetText,language,strictMode,sessionId,onComp
       for(let i=0;i<next.length;i++){
         const expected=targetGraphemes[i];
         if(expected===undefined){errors.set(i,next[i]);hasError=true;continue;}
-        if(next[i]!==expected){
+        if(!graphemesEqual(next[i],expected)){
           const partial=isComposing&&i===next.length-1&&expected.startsWith(next[i]);
           if(partial){cursor=i;break;}
           errors.set(i,next[i]);hasError=true;
@@ -82,7 +84,7 @@ export const useTypingEngine = ({targetText,language,strictMode,sessionId,onComp
           const latency=prev.lastKeypressTime?now-prev.lastKeypressTime:0;
           if(wrong)audioFeedback.playError();
           void saveKeystroke({sessionId,expectedChar:expected,typedChar:typed,latencyMs:latency,isError:wrong,timestamp:now}).catch(()=>undefined);
-          const units=language==='bangla'?Array.from(expected):[expected];
+          const units=language==='bangla'?splitGraphemes(expected):[expected];
           for(const unit of units)void updateCharacterStats(unit,language,latency,!wrong).catch(()=>undefined);
         }
       }
