@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react';
-import { splitGraphemes } from '../utils/graphemes';
+import { splitGraphemes, graphemesEqual } from '../utils/graphemes';
 import { saveKeystroke, updateCharacterStats } from '../db';
 import { audioFeedback } from '../utils/audioFeedback';
 
@@ -33,7 +33,7 @@ export const useTypingEngine = ({targetText,language,strictMode,sessionId,onComp
     if(state.status!=='finished'||!state.startTime||completionSent.current)return;
     completionSent.current=true;
     const elapsed=Math.max(1,(state.endTime||Date.now())-state.startTime);
-    const correct=state.typedGraphemes.reduce((n,char,i)=>n+(char===targetGraphemes[i]?1:0),0);
+    const correct=state.typedGraphemes.reduce((n,char,i)=>n+(graphemesEqual(char,targetGraphemes[i]||'')?1:0),0);
     const wpm=Math.round((correct/5)/(elapsed/60000));
     const accuracy=state.totalKeystrokes?Math.round(correct/state.totalKeystrokes*100):100;
     onCompleteRef.current({wpm,accuracy:Math.max(0,Math.min(100,accuracy)),elapsedTime:elapsed,totalKeystrokes:state.totalKeystrokes});
@@ -42,6 +42,8 @@ export const useTypingEngine = ({targetText,language,strictMode,sessionId,onComp
     const now=Date.now();
     setState(prev=>{
       if(prev.status==='finished')return prev;
+      // Keep IME pre-edit text in the input, but only commit it at compositionend.
+      if(isComposing)return {...prev,typedValue:value};
       const next=splitGraphemes(value);
       const isBackspace=next.length<prev.typedGraphemes.length;
       const errors=new Map<number,string>();
@@ -50,7 +52,7 @@ export const useTypingEngine = ({targetText,language,strictMode,sessionId,onComp
       for(let i=0;i<next.length;i++){
         const expected=targetGraphemes[i];
         if(expected===undefined){errors.set(i,next[i]);hasError=true;continue;}
-        if(next[i]!==expected){
+        if(!graphemesEqual(next[i],expected)){
           const partial=isComposing&&i===next.length-1&&expected.startsWith(next[i]);
           if(partial){cursor=i;break;}
           errors.set(i,next[i]);hasError=true;
@@ -65,7 +67,7 @@ export const useTypingEngine = ({targetText,language,strictMode,sessionId,onComp
         if(expected){
           const latency=prev.lastKeypressTime?now-prev.lastKeypressTime:0;
           void saveKeystroke({sessionId,expectedChar:expected,typedChar:wrong,latencyMs:latency,isError:true,timestamp:now}).catch(()=>undefined);
-          const units=language==='bangla'?Array.from(expected):[expected];
+          const units=language==='bangla'?splitGraphemes(expected):[expected];
           for(const unit of units)void updateCharacterStats(unit,language,latency,false).catch(()=>undefined);
         }
         return {...prev,errors:visibleErrors,lastErrorChar:wrong,totalKeystrokes:prev.totalKeystrokes+1,lastKeypressTime:now};
@@ -82,7 +84,7 @@ export const useTypingEngine = ({targetText,language,strictMode,sessionId,onComp
           const latency=prev.lastKeypressTime?now-prev.lastKeypressTime:0;
           if(wrong)audioFeedback.playError();
           void saveKeystroke({sessionId,expectedChar:expected,typedChar:typed,latencyMs:latency,isError:wrong,timestamp:now}).catch(()=>undefined);
-          const units=language==='bangla'?Array.from(expected):[expected];
+          const units=language==='bangla'?splitGraphemes(expected):[expected];
           for(const unit of units)void updateCharacterStats(unit,language,latency,!wrong).catch(()=>undefined);
         }
       }
@@ -93,7 +95,7 @@ export const useTypingEngine = ({targetText,language,strictMode,sessionId,onComp
   },[targetGraphemes,strictMode,sessionId,language]);
   const reset=useCallback(()=>{completionSent.current=false;setState({status:'idle',typedValue:'',typedGraphemes:[],cursorIndex:0,errors:new Map(),lastErrorChar:'',startTime:null,endTime:null,elapsedTime:0,lastKeypressTime:0,totalKeystrokes:0});},[]);
   useEffect(()=>{reset();},[targetText,reset]);
-  const correctChars=state.typedGraphemes.reduce((n,char,i)=>n+(char===targetGraphemes[i]?1:0),0);
+  const correctChars=state.typedGraphemes.reduce((n,char,i)=>n+(graphemesEqual(char,targetGraphemes[i]||'')?1:0),0);
   const elapsed=state.status==='finished'&&state.endTime&&state.startTime?state.endTime-state.startTime:state.elapsedTime;
   const wpm=state.startTime?Math.round((correctChars/5)/(Math.max(elapsed,1)/60000)):0;
   const accuracy=state.totalKeystrokes?Math.round(correctChars/state.totalKeystrokes*100):100;
